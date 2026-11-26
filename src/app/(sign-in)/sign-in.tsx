@@ -183,7 +183,7 @@ export default function SignInScreen() {
               <Text style={styles.signUpText}>
                 Don't have an account?{' '}
                 <Text style={[styles.signUpLink, signupVersionPending && styles.signUpLinkDisabled]}>
-                  Sign up
+                  Sign ups
                 </Text>
               </Text>
             </TouchableOpacity>

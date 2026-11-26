@@ -4,6 +4,7 @@ import { HeaderScreen } from '@/components/ui/header-screen';
 import { router } from 'expo-router';
 
 import { TRANSFER_FEE } from '@/constants';
+import { useIsWemaWallet } from '@/hooks/use-is-wema-wallet';
 import { useNetworkStatus } from '@/hooks/use-network-status';
 import { useTransferStore } from '@/stores/transfer.store';
 import { BackButton } from '@/components/ui/back-button';
@@ -49,6 +50,7 @@ function SummaryRow({
 export default function TransferReviewScreen() {
   const store = useTransferStore();
   const { isOffline } = useNetworkStatus();
+  const isWema = useIsWemaWallet();
 
   // Guard: redirect back if store is empty (direct navigation)
   useEffect(() => {
@@ -72,7 +74,7 @@ export default function TransferReviewScreen() {
     ...(store.transferType === 'other_bank'
       ? [{ label: 'Bank Name', value: store.bankName, valueColor: '#032252' }]
       : []),
-    { label: 'Commission', value: formatCurrency(TRANSFER_FEE) },
+    ...(isWema ? [] : [{ label: 'Commission', value: formatCurrency(TRANSFER_FEE) }]),
     // { label: 'Total Debit', value: formatCurrency(parsedAmount), valueColor: '#032252' },
   ];
 

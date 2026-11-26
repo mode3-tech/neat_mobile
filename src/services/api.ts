@@ -8,6 +8,14 @@ import axios, {
 import { getOrCreateDeviceId } from './device.service';
 import { getIntegrityStatus } from './security.service';
 
+declare module 'axios' {
+  interface AxiosRequestConfig {
+    // Signup v2 is public: the backend asks for no Authorization or X-Device-ID
+    // there, because the device is only bound by the register body.
+    skipSessionHeaders?: boolean;
+  }
+}
+
 export class ApiError extends Error {
   code: string;
   status?: number;
@@ -86,6 +94,11 @@ function createApiInstance(baseURL: string): AxiosInstance {
   // Attach JWT access token and X-Device-ID to every request
   instance.interceptors.request.use(
     async (config: InternalAxiosRequestConfig) => {
+      if (config.skipSessionHeaders) {
+        config.headers['X-Device-Integrity'] = getIntegrityStatus();
+        return config;
+      }
+
       if (accessToken) {
         config.headers.Authorization = `Bearer ${accessToken}`;
       }

@@ -8,11 +8,11 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router } from 'expo-router';
-import * as ImagePicker from 'expo-image-picker';
 
 import { authService } from '@/services/auth.service';
 import { useSignUpStore } from '@/stores/sign-up.store';
 import { BackButton } from '@/components/ui/back-button';
+import { captureSelfie } from '@/utils/capture-selfie';
 
 const PRIMARY = '#F9B700';
 const PRIMARY_TEXT = '#032252';
@@ -20,30 +20,6 @@ const ERROR_COLOR = '#EF4444';
 const SUCCESS_COLOR = '#16A34A';
 
 type Status = 'idle' | 'capturing' | 'verifying' | 'verified' | 'error';
-
-// TODO: Replace with Prembly RN SDK (react-native-identity-kyc) once installed.
-// The SDK gives us active liveness (head-turn challenge) which the CBN circular requires.
-// Until then, expo-image-picker captures a still selfie and the backend's bvn_w_face /
-// nin_w_face endpoints do passive anti-spoof on the submitted image.
-// Returns base64 of the captured image, or null if the user cancels.
-async function captureSelfie(): Promise<string | null> {
-  const permission = await ImagePicker.requestCameraPermissionsAsync();
-  if (!permission.granted) {
-    throw new Error('Camera permission is required to verify your identity.');
-  }
-
-  const result = await ImagePicker.launchCameraAsync({
-    cameraType: ImagePicker.CameraType.front,
-    quality: 0.6,
-    base64: true,
-  });
-
-  if (result.canceled || !result.assets?.[0]?.base64) {
-    return null;
-  }
-
-  return result.assets[0].base64;
-}
 
 export default function FaceLivenessScreen() {
   const bvn = useSignUpStore((s) => s.bvn);

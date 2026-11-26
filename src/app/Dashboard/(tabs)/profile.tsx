@@ -16,6 +16,7 @@ import { HeaderScreen } from '@/components/ui/header-screen';
 import { PhotoPickerSheet } from '@/components/ui/PhotoPickerSheet';
 import { PrimaryRefreshControl } from '@/components/ui/refresh-control';
 import { openInAppBrowser } from '@/utils/open-in-app-browser';
+import { isWemaWallet } from '@/utils/wallet-provider';
 
 interface RowProps {
   icon: keyof typeof MaterialCommunityIcons.glyphMap;
@@ -202,6 +203,13 @@ export default function ProfileScreen() {
             label="Change Personal Data"
             onPress={() => router.push('/(profile)/personal-data' as any)}
           />
+          {isWemaWallet(summary) ? (
+            <SettingsRow
+              icon="shield-check-outline"
+              label="Upgrade Account Level"
+              onPress={() => router.push('/(account-upgrade)' as any)}
+            />
+          ) : null}
           {/* <SettingsRow icon="card-account-details-outline" label="Account Details" disabled /> */}
         </View>
 

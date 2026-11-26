@@ -22,11 +22,6 @@ const PRIMARY = '#F9B700';
 const PRIMARY_TEXT = '#032252';
 const ERROR_COLOR = '#EF4444';
 
-// TODO (CBN liveness): v2 has no face-match step today. When the backend adds
-// one, it slots in HERE — between a successful /validate/bvn and the identity
-// form — so the selfie is captured while the BVN record is fresh. v1's
-// (sign-up)/face-liveness.tsx is the reference implementation.
-
 export default function BvnVerificationScreen() {
   const store = useSignUpV2Store();
 
@@ -70,12 +65,13 @@ export default function BvnVerificationScreen() {
       store.setBvn(bvn);
       store.setDob(isoDob);
       store.setRedeemCode(code);
+      if (result.first_name && result.last_name) {
+        store.setNames(result.first_name, result.last_name);
+      }
 
-      // requires_otp is the only place the wallet provider shows through.
-      // Optimus needs its own OTP round-trip; Providus returns
-      // requires_otp: false with an empty provider_reference_id and the BVN
-      // check simply queued server-side, so there is nothing to show the user
-      // — skip the OTP screen entirely.
+      // Optimus needs its own OTP round-trip. Wema returns a verification_id
+      // that keys a face check. Providus returns neither, and the BVN check is
+      // simply queued server-side.
       //
       // Belt and braces on the reference: an OTP screen with no reference to
       // verify against would be a dead end, so treat a missing one as "no OTP
@@ -84,10 +80,15 @@ export default function BvnVerificationScreen() {
         result.requires_otp && !!result.provider_reference_id;
       store.setProviderOtp(needsProviderOtp, result.provider_reference_id ?? '');
 
+      const bvnVerificationId = result.verification_id ?? '';
+      store.setBvnVerificationId(bvnVerificationId);
+
       router.push(
         needsProviderOtp
           ? '/(sign-up-v2)/provider-otp'
-          : '/(sign-up-v2)/personal-details',
+          : bvnVerificationId
+            ? '/(sign-up-v2)/wema-face'
+            : '/(sign-up-v2)/personal-details',
       );
     } catch (err: unknown) {
       const message = err instanceof Error ? err.message : 'BVN validation failed';

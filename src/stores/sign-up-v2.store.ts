@@ -48,6 +48,17 @@ interface SignUpV2State {
   providerReferenceId: string;
   providerOtpSentAt: number;
 
+  /**
+   * A non-empty `bvnVerificationId` (with no provider OTP) marks a Wema
+   * signup. Wema's face check runs in its own web app and Wema reports the
+   * result to the backend; `wemaFaceVerified` mirrors /wema/face-status.
+   * `bvnFaceVerificationId` is for the selfie flow used by other providers.
+   * Re-validating the BVN clears both, since they belong to the previous BVN.
+   */
+  bvnVerificationId: string;
+  bvnFaceVerificationId: string;
+  wemaFaceVerified: boolean;
+
   firstName: string;
   lastName: string;
   gender: string;
@@ -75,6 +86,10 @@ interface SignUpV2State {
   setNin: (nin: string) => void;
   setProviderOtp: (requiresOtp: boolean, referenceId: string) => void;
   setProviderReferenceId: (id: string) => void;
+  setBvnVerificationId: (id: string) => void;
+  setBvnFaceVerificationId: (id: string) => void;
+  setWemaFaceVerified: (verified: boolean) => void;
+  setNames: (firstName: string, lastName: string) => void;
   setPersonalDetails: (details: {
     firstName: string;
     lastName: string;
@@ -110,6 +125,9 @@ const initialState = {
   requiresProviderOtp: false,
   providerReferenceId: '',
   providerOtpSentAt: 0,
+  bvnVerificationId: '',
+  bvnFaceVerificationId: '',
+  wemaFaceVerified: false,
   firstName: '',
   lastName: '',
   gender: '',
@@ -147,6 +165,13 @@ export const useSignUpV2Store = create<SignUpV2State>((set) => ({
 
   setProviderReferenceId: (providerReferenceId) =>
     set({ providerReferenceId, providerOtpSentAt: Date.now() }),
+
+  setBvnVerificationId: (bvnVerificationId) =>
+    set({ bvnVerificationId, bvnFaceVerificationId: '', wemaFaceVerified: false }),
+  setBvnFaceVerificationId: (bvnFaceVerificationId) => set({ bvnFaceVerificationId }),
+  setWemaFaceVerified: (wemaFaceVerified) => set({ wemaFaceVerified }),
+
+  setNames: (firstName, lastName) => set({ firstName, lastName }),
 
   setPersonalDetails: ({ firstName, lastName, gender, maritalStatus }) =>
     set({ firstName, lastName, gender, maritalStatus }),

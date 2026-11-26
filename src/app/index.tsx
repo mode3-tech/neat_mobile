@@ -2,6 +2,7 @@ import * as SplashScreen from 'expo-splash-screen';
 import { router } from 'expo-router';
 import { useEffect, useState } from 'react';
 
+import { getPendingRegistration } from '@/services/pending-registration';
 import { useAuthStore } from '@/stores/auth.store';
 import { SplashScreenComponent } from '@/components/ui/splash-screen';
 import { applyPendingUpdate } from '@/utils/ota-update';
@@ -55,6 +56,8 @@ export default function Index(): React.JSX.Element {
       const { isAuthenticated, hasStoredTokens, rememberedAccount } = useAuthStore.getState();
       if (isAuthenticated) {
         router.replace('/Dashboard');
+      } else if (await getPendingRegistration()) {
+        router.replace('/(sign-up-v2)/registration-pending');
       } else if (rememberedAccount) {
         router.replace('/(sign-in)/welcome-back' as any);
       } else if (hasStoredTokens) {

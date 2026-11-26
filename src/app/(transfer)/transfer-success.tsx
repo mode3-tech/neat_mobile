@@ -7,12 +7,18 @@ import {
   useWindowDimensions,
 } from 'react-native';
 import { HeaderScreen } from '@/components/ui/header-screen';
-import { MaterialCommunityIcons } from '@expo/vector-icons';
+import { Feather, MaterialCommunityIcons } from '@expo/vector-icons';
 import { router } from 'expo-router';
 import ViewShot, { captureRef } from 'react-native-view-shot';
 import * as Print from 'expo-print';
+import * as Haptics from 'expo-haptics';
+import Animated, { FadeIn, FadeInDown } from 'react-native-reanimated';
+import { useQueryClient } from '@tanstack/react-query';
 
 import { SuccessCelebration } from '@/components/ui/success-celebration';
+import { useIsWemaWallet } from '@/hooks/use-is-wema-wallet';
+import { useTransferStatus, type TransferOutcome } from '@/hooks/use-transfer-status';
+import { refreshAfterMoneyMovement } from '@/utils/money-movement-refresh';
 import { walletService } from '@/services/wallet.service';
 import { useTransferStore } from '@/stores/transfer.store';
 import { ReceiptCard } from '@/components/features/transaction/ReceiptCard';
@@ -23,9 +29,39 @@ import {
   formatTransactionDateTime,
 } from '@/utils/format';
 
+const OUTCOME_COPY: Record<
+  TransferOutcome,
+  { headline: string; label: string; color: string; note: string }
+> = {
+  processing: {
+    headline: 'Transfer processing',
+    label: 'Processing',
+    color: '#D97706',
+    note: "The bank has accepted your transfer and is processing it. We'll update this screen when it's done, and you can also follow it in your transactions.",
+  },
+  successful: {
+    headline: 'Transfer successful',
+    label: 'Successful',
+    color: '#16A34A',
+    note: 'The recipient account is expected to be credited within 5 minutes, subject to notification by the bank.',
+  },
+  failed: {
+    headline: 'Transfer failed',
+    label: 'Failed',
+    color: '#DC2626',
+    note: "The bank couldn't complete this transfer. If your balance was debited, contact support with the transaction ID.",
+  },
+};
+
 export default function TransferSuccessScreen() {
   const store = useTransferStore();
   const result = store.transferResult;
+  const queryClient = useQueryClient();
+  // Wema transfers settle after the request returns; Providus ones are final.
+  const isWema = useIsWemaWallet();
+  const polledOutcome = useTransferStatus(result?.reference, isWema);
+  const outcome: TransferOutcome = isWema ? polledOutcome : 'successful';
+  const copy = OUTCOME_COPY[outcome];
   const hasNavigatedAway = useRef(false);
   const { width: screenWidth } = useWindowDimensions();
 
@@ -49,6 +85,18 @@ export default function TransferSuccessScreen() {
     }
   }, []);
 
+  const settledOnce = useRef(false);
+  useEffect(() => {
+    if (!isWema || outcome === 'processing' || settledOnce.current) return;
+    settledOnce.current = true;
+    refreshAfterMoneyMovement(queryClient);
+    void Haptics.notificationAsync(
+      outcome === 'successful'
+        ? Haptics.NotificationFeedbackType.Success
+        : Haptics.NotificationFeedbackType.Error,
+    );
+  }, [isWema, outcome, queryClient]);
+
   if (!result) return null;
 
   // The headline amount is what the recipient receives; the wallet is debited
@@ -71,7 +119,7 @@ export default function TransferSuccessScreen() {
     ...amountRows,
     { label: 'Session ID', value: result.sessionId },
     { label: 'Transaction ID', value: result.transactionReference },
-    { label: 'Transaction Status', value: 'Successful', valueColor: '#16A34A' },
+    { label: 'Transaction Status', value: copy.label, valueColor: copy.color },
     ...(store.narration
       ? [{ label: 'Remark', value: store.narration }]
       : []),
@@ -138,7 +186,7 @@ export default function TransferSuccessScreen() {
         <ViewShot ref={viewShotRef} options={{ format: 'png', quality: 1 }}>
           <ReceiptCard
             amount={formatNairaDecimal(result.amount)}
-            statusLabel="Successful"
+            statusLabel={copy.label}
             date={formatTransactionDateTime(receiptDate.toISOString())}
             rows={detailRows}
           />
@@ -154,19 +202,37 @@ export default function TransferSuccessScreen() {
 
       {/* Celebration */}
       <View className="flex-1 px-6 items-center pt-4">
-        <SuccessCelebration />
+        {outcome === 'successful' ? (
+          <SuccessCelebration />
+        ) : (
+          <Animated.View
+            key={outcome}
+            entering={FadeInDown.duration(260).springify().damping(18)}
+            className="w-20 h-20 rounded-full items-center justify-center"
+            style={{ backgroundColor: outcome === 'failed' ? '#FEF2F2' : '#FFFBEB' }}
+          >
+            {outcome === 'failed' ? (
+              <Feather name="x" size={34} color={copy.color} />
+            ) : (
+              <ActivityIndicator size="large" color={copy.color} />
+            )}
+          </Animated.View>
+        )}
 
-        <Text className="text-[15px] text-[#6B7280] text-center mt-4">
-          Transfer successful
-        </Text>
+        <Animated.Text
+          key={copy.headline}
+          entering={FadeIn.duration(200)}
+          className="text-[15px] text-[#6B7280] text-center mt-4"
+        >
+          {copy.headline}
+        </Animated.Text>
         <Text className="text-[28px] font-bold text-[#1A1A1A] text-center mt-1">
           {formatNairaWhole(result.amount)}
         </Text>
 
         <View className="bg-[#E8EEF7] border border-[#032252]/30 rounded-[14px] px-4 py-4 mt-6 w-full">
           <Text className="text-[13px] text-[#032252] text-center leading-5">
-            The recipient account is expected to be credited within 5 minutes,
-            subject to notification by the bank.
+            {copy.note}
           </Text>
         </View>
 

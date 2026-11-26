@@ -5,8 +5,8 @@ import type { V2RegisterPayload } from '@/types/sign-up-v2.types';
 /**
  * Builds the v2 /register body from the v2 store.
  *
- * Everything except `referral_code` is required by the backend, so unlike v1's
- * builder there is almost nothing conditional here — and in particular
+ * Only `referral_code` and the face id are conditional, so unlike v1's
+ * builder there is almost nothing to branch on — and in particular
  * `is_biometrics_enabled` must always be present as a real boolean, never
  * spread-omitted.
  */
@@ -33,5 +33,9 @@ export function buildV2RegisterPayload(): Omit<V2RegisterPayload, 'device'> {
     confirm_transaction_pin: s.transactionPin,
     is_biometrics_enabled: s.biometricsEnabled,
     ...(s.redeemCode.trim() ? { referral_code: s.redeemCode.trim() } : {}),
+    ...(s.bvnFaceVerificationId
+      ? { bvn_w_face_verification_id: s.bvnFaceVerificationId }
+      : {}),
+    supports_pending: true,
   };
 }

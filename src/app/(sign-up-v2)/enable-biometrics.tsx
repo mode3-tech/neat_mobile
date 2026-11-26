@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import {
   ActivityIndicator,
+  Pressable,
   StyleSheet,
   Switch,
   Text,
@@ -9,34 +10,55 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router } from 'expo-router';
+import { toast } from 'sonner-native';
 
 import { authV2Service } from '@/services/auth-v2.service';
-import { storeTransactionPin } from '@/services/biometric.service';
-import { useAuthStore } from '@/stores/auth.store';
+import { getPendingRegistration, savePendingRegistration } from '@/services/pending-registration';
 import { useSignUpV2Store } from '@/stores/sign-up-v2.store';
+import { completeV2Registration } from '@/utils/complete-v2-registration';
 import { buildV2RegisterPayload } from '@/utils/register-v2-payload';
 import { BackButton } from '@/components/ui/back-button';
 
 const PRIMARY = '#F9B700';
 const PRIMARY_TEXT = '#032252';
 
+const WEMA_FACE_REQUIRED = /face biometric verification with wema is required/i;
+const FACE_MISSING = 'Please complete the face check first.';
+
+// Backend sends these exact messages; the fix lives several screens back, so
+// link straight to it.
+function errorFix(message: string) {
+  if (/name must match/i.test(message)) {
+    return { label: 'Fix my name', href: '/(sign-up-v2)/personal-details' } as const;
+  }
+  if (/date of birth must match/i.test(message)) {
+    return { label: 'Fix date of birth', href: '/(sign-up-v2)/bvn-verification' } as const;
+  }
+  if (/bvn is not verified/i.test(message)) {
+    return { label: 'Verify BVN again', href: '/(sign-up-v2)/bvn-verification' } as const;
+  }
+  if (WEMA_FACE_REQUIRED.test(message) || message === FACE_MISSING) {
+    return { label: 'Redo face check', href: '/(sign-up-v2)/wema-face', redoFace: true } as const;
+  }
+  return null;
+}
+
 /**
- * The v2 submit screen. Unlike v1 there is no registration-processing step
- * after this: /v2/auth/register is synchronous and hands back the session
- * tokens, so the account is live by the time this call resolves.
+ * The v2 submit screen. Register either completes here with tokens, or (Wema)
+ * comes back `pending` and hands off to registration-pending to poll.
  *
- * The store is only reset on success. A failed register leaves everything in
- * place so the user can retry — this sits behind ~19 typed fields, and wiping
- * them on a provider hiccup would be brutal.
+ * The store is only reset once the account exists. A failed register leaves
+ * everything in place so the user can retry — this sits behind ~19 typed
+ * fields, and wiping them on a provider hiccup would be brutal. It is also kept
+ * through `pending`, so the PIN can still be cached for biometrics at the end.
  */
 export default function EnableBiometricsScreen() {
   const store = useSignUpV2Store();
-  const setTokens = useAuthStore((s) => s.setTokens);
-  const setBiometricsEnabled = useAuthStore((s) => s.setBiometricsEnabled);
 
   const [enabled, setEnabled] = useState(store.biometricsEnabled);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
+  const fix = errorFix(error);
 
   const handleToggle = (next: boolean) => {
     setEnabled(next);
@@ -49,26 +71,43 @@ export default function EnableBiometricsScreen() {
     setLoading(true);
     setError('');
     try {
-      // authV2Service.register persists the tokens to SecureStore itself; this
-      // brings the in-memory auth store in line so the app treats the user as
-      // signed in without a round trip through the sign-in screen.
-      const tokens = await authV2Service.register(buildV2RegisterPayload());
-      setTokens(tokens.access_token, tokens.refresh_token);
-      setBiometricsEnabled(enabled);
-
-      if (enabled) {
-        try {
-          await storeTransactionPin(store.transactionPin);
-        } catch {
-          // Non-blocking — biometrics just won't be available until next manual login
-        }
+      if (await getPendingRegistration()) {
+        router.replace('/(sign-up-v2)/registration-pending');
+        return;
       }
 
-      store.reset();
-      router.replace('/(sign-up)/registration-success');
+      const isWema = !!store.bvnVerificationId && !store.requiresProviderOtp;
+      if (isWema && !store.wemaFaceVerified) {
+        setError(FACE_MISSING);
+        return;
+      }
+
+      const result = await authV2Service.register(buildV2RegisterPayload());
+
+      if (result.status === 'completed' && result.access_token && result.refresh_token) {
+        await completeV2Registration(result.access_token, result.refresh_token, enabled);
+        return;
+      }
+
+      if (result.status === 'pending' && result.registration_id && result.claim_token) {
+        await savePendingRegistration({
+          registration_id: result.registration_id,
+          claim_token: result.claim_token,
+          biometrics_enabled: enabled,
+        });
+        router.replace('/(sign-up-v2)/registration-pending');
+        return;
+      }
+
+      if (result.login_required) {
+        store.reset();
+        toast.success('Your account is ready', { description: 'Sign in to continue.' });
+        router.replace('/(sign-in)/sign-in');
+        return;
+      }
+
+      setError(result.message || 'We could not create your account. Please contact support.');
     } catch (err: unknown) {
-      // v2 messages are provider-supplied and user-facing, so they are shown
-      // as-is rather than mapped to app copy.
       setError(err instanceof Error ? err.message : 'Something went wrong');
     } finally {
       setLoading(false);
@@ -97,6 +136,17 @@ export default function EnableBiometricsScreen() {
       <View style={styles.spacer} />
 
       {error ? <Text style={styles.errorText}>{error}</Text> : null}
+      {fix && !loading ? (
+        <Pressable
+          onPress={() => {
+            if ('redoFace' in fix) store.setWemaFaceVerified(false);
+            router.dismissTo(fix.href);
+          }}
+          className="self-center mb-3 px-3 py-1.5 rounded-full active:opacity-60"
+        >
+          <Text className="text-[14px] font-semibold text-[#032252] underline">{fix.label}</Text>
+        </Pressable>
+      ) : null}
 
       <View style={styles.footer}>
         <View style={styles.btnOuter}>

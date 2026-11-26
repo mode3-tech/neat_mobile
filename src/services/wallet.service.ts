@@ -9,13 +9,28 @@ import type {
   ValidatedAccount,
 } from '@/types/transfer.types';
 import type { ApiEnvelope } from '@/types/api.types';
+import { WEMA_BANK_CODE, WEMA_BANK_NAME } from '@/constants';
+import { API_V2_ROOT } from '@/constants/signup-version';
 import { api, throwApiError } from './api';
 
+// Wema wallets list banks and resolve names through ALAT's v2 endpoints, which
+// reject non-Wema wallets. Transfers themselves stay on v1 for everyone.
+const walletPath = (path: string, isWema: boolean) =>
+  isWema ? `${API_V2_ROOT}/wallet${path}` : `/wallet${path}`;
+
+// ALAT may leave Wema out of its own list, and Wema-to-Wema transfers need it.
+function withWemaPinned(banks: Bank[]): Bank[] {
+  const wema = banks.find((b) => b.code === WEMA_BANK_CODE);
+  const rest = banks.filter((b) => b.code !== WEMA_BANK_CODE);
+  return [wema ?? { code: WEMA_BANK_CODE, name: WEMA_BANK_NAME }, ...rest];
+}
+
 export const walletService = {
-  getBanks: async (): Promise<Bank[]> => {
+  getBanks: async (isWema = false): Promise<Bank[]> => {
     try {
-      const response = await api.get<ApiEnvelope<Bank[]>>('/wallet/banks');
-      return response.data.data;
+      const response = await api.get<ApiEnvelope<Bank[]>>(walletPath('/banks', isWema));
+      const banks = response.data.data ?? [];
+      return isWema ? withWemaPinned(banks) : banks;
     } catch (error) {
       throwApiError(error, 'Failed to load banks');
     }
@@ -24,10 +39,11 @@ export const walletService = {
   validateAccount: async (
     accountNumber: string,
     bankCode: string,
+    isWema = false,
   ): Promise<ValidatedAccount> => {
     try {
       const response = await api.get<ApiEnvelope<ValidatedAccount>>(
-        '/wallet/bank/details',
+        walletPath('/bank/details', isWema),
         { params: { account_number: accountNumber, bank_code: bankCode } },
       );
       return response.data.data;

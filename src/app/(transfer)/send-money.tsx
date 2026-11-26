@@ -22,6 +22,8 @@ import {
   INSUFFICIENT_FUNDS_MESSAGE,
   NEAT_BANK_CODE,
   TRANSFER_FEE,
+  WEMA_BANK_CODE,
+  WEMA_MIN_TRANSFER_AMOUNT,
 } from '@/constants';
 import { walletService } from '@/services/wallet.service';
 import { useAuthStore } from '@/stores/auth.store';
@@ -32,6 +34,7 @@ import { useNetworkStatus } from '@/hooks/use-network-status';
 import { ActivationCapBanner } from '@/components/ActivationCapBanner';
 import { getErrorMessage } from '@/utils/error';
 import { formatAmountInput, formatNairaShort } from '@/utils/format';
+import { isWemaWallet } from '@/utils/wallet-provider';
 import type { Bank, Beneficiary, TransferType } from '@/types/transfer.types';
 import { BackButton } from '@/components/ui/back-button';
 
@@ -92,6 +95,11 @@ export default function SendMoneyScreen() {
   const { data: limits } = useAccountLimits();
   const { isOffline } = useNetworkStatus();
 
+  // Wema wallets reach other NEAT (Wema) customers through Wema's own code.
+  const isWema = isWemaWallet(accountSummary);
+  const neatBankCode = isWema ? WEMA_BANK_CODE : NEAT_BANK_CODE;
+  const transferFee = isWema ? 0 : TRANSFER_FEE;
+
   // "Transfer again" entry point. Passed as params rather than hydrated into the
   // transfer store on purpose: params die with this navigation entry, so a plain
   // push from the dashboard can never inherit a stale locked recipient.
@@ -111,7 +119,7 @@ export default function SendMoneyScreen() {
 
   const [lockedRecipient, setLockedRecipient] = useState(isPrefill);
   const [activeTab, setActiveTab] = useState<TransferType>(
-    isPrefill && prefillBankCode !== NEAT_BANK_CODE ? 'other_bank' : 'neatpay',
+    isPrefill && prefillBankCode !== neatBankCode ? 'other_bank' : 'neatpay',
   );
 
   // Bank selection
@@ -155,7 +163,7 @@ export default function SendMoneyScreen() {
     if (banks.length > 0) return banks;
     setBanksLoading(true);
     try {
-      const result = await walletService.getBanks();
+      const result = await walletService.getBanks(isWema);
       setBanks(result);
       return result;
     } catch {
@@ -164,7 +172,16 @@ export default function SendMoneyScreen() {
     } finally {
       setBanksLoading(false);
     }
-  }, [banks]);
+  }, [banks, isWema]);
+
+  // Wema and Providus use different bank lists and codes, so a list fetched
+  // before the summary loaded must not outlive it.
+  const fetchedForWema = useRef(isWema);
+  useEffect(() => {
+    if (fetchedForWema.current === isWema) return;
+    fetchedForWema.current = isWema;
+    setBanks([]);
+  }, [isWema]);
 
   // Fetch beneficiaries
   const fetchBeneficiaries = useCallback(async () => {
@@ -205,7 +222,7 @@ export default function SendMoneyScreen() {
   // keys on selectedBank by *identity*, so swapping a placeholder for the real
   // Bank would fire it a second time and wipe the confirmed account name.
   useEffect(() => {
-    if (!isPrefill || prefillBankCode === NEAT_BANK_CODE) return;
+    if (!isPrefill || prefillBankCode === neatBankCode) return;
     let cancelled = false;
     fetchBanks().then((list) => {
       if (!cancelled) setSelectedBank(resolveBank(prefillBankCode, list));
@@ -228,7 +245,7 @@ export default function SendMoneyScreen() {
     const myRequestId = ++validationRequestId.current;
 
     const bankCode =
-      activeTab === 'neatpay' ? NEAT_BANK_CODE : selectedBank?.code;
+      activeTab === 'neatpay' ? neatBankCode : selectedBank?.code;
 
     // Clear stale results synchronously on every keystroke so the previous
     // validation's name can't sit alongside a newly-edited account number,
@@ -241,6 +258,13 @@ export default function SendMoneyScreen() {
       return;
     }
 
+    // The backend doesn't stop a transfer to yourself, so the UI has to.
+    if (bankCode === neatBankCode && accountNumber === accountSummary?.account_number) {
+      setValidating(false);
+      setValidationError("You can't send money to your own account.");
+      return;
+    }
+
     if (validationTimer.current) clearTimeout(validationTimer.current);
 
     validationTimer.current = setTimeout(async () => {
@@ -249,6 +273,7 @@ export default function SendMoneyScreen() {
         const result = await walletService.validateAccount(
           accountNumber,
           bankCode,
+          isWema,
         );
         if (myRequestId !== validationRequestId.current) return;
         setAccountName(result.accountName);
@@ -263,14 +288,14 @@ export default function SendMoneyScreen() {
     return () => {
       if (validationTimer.current) clearTimeout(validationTimer.current);
     };
-  }, [accountNumber, selectedBank, activeTab]);
+  }, [accountNumber, selectedBank, activeTab, isWema, neatBankCode, accountSummary?.account_number]);
 
   const filteredBanks = banks.filter((b) =>
     b.name.toLowerCase().includes(bankSearch.toLowerCase()),
   );
 
   const filteredBeneficiaries = beneficiaries.filter((b) => {
-    const isNeat = b.bank_code === NEAT_BANK_CODE || b.bank_code === '';
+    const isNeat = b.bank_code === neatBankCode || b.bank_code === '';
     if (activeTab === 'neatpay' ? !isNeat : isNeat) return false;
     const search = beneficiarySearch.toLowerCase();
     return (
@@ -300,18 +325,22 @@ export default function SendMoneyScreen() {
     parsedAmount > 0 &&
     parsedAmount * 100 > (outflowRemaining ?? Infinity);
 
-  // Block outflow above the available balance (amount + flat transfer fee).
-  // Balance is naira (not kobo), so compare directly. Fail-open if the summary
-  // hasn't loaded yet.
+  // Block outflow above the available balance (amount + transfer fee; Wema
+  // charges none). Balance is naira (not kobo), so compare directly. Fail-open
+  // if the summary hasn't loaded yet.
   const exceedsBalance =
     accountSummary?.available_balance != null &&
     parsedAmount > 0 &&
-    parsedAmount + TRANSFER_FEE > accountSummary.available_balance;
+    parsedAmount + transferFee > accountSummary.available_balance;
+
+  const belowMinimum =
+    isWema && parsedAmount > 0 && parsedAmount <= WEMA_MIN_TRANSFER_AMOUNT;
 
   const canProceed =
     !isOffline &&
     !exceedsCap &&
     !exceedsBalance &&
+    !belowMinimum &&
     (activeTab === 'neatpay'
       ? accountNumber.length === ACCOUNT_NUMBER_LENGTH &&
         accountName !== '' &&
@@ -327,7 +356,7 @@ export default function SendMoneyScreen() {
     if (activeTab === 'other_bank' && selectedBank) {
       store.setBank(selectedBank.code, selectedBank.name);
     } else {
-      store.setBank(NEAT_BANK_CODE, 'Neatpay');
+      store.setBank(neatBankCode, 'Neatpay');
     }
     store.setAccountDetails(accountNumber, accountName);
     store.setAmount(amount);
@@ -577,6 +606,11 @@ export default function SendMoneyScreen() {
             {exceedsBalance && (
               <Text className="text-xs text-red-500 mt-1.5">
                 {INSUFFICIENT_FUNDS_MESSAGE}
+              </Text>
+            )}
+            {belowMinimum && (
+              <Text className="text-xs text-red-500 mt-1.5">
+                The minimum transfer is ₦{WEMA_MIN_TRANSFER_AMOUNT + 1}.
               </Text>
             )}
           </View>

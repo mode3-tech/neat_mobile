@@ -12,6 +12,10 @@ export const OTP_LENGTH = 6;
 export const PIN_LENGTH = 4;
 export const ACCOUNT_NUMBER_LENGTH = 10;
 export const NEAT_BANK_CODE = '100040';
+export const WEMA_BANK_CODE = '000017';
+export const WEMA_BANK_NAME = 'Wema Bank / ALAT';
+// ALAT rejects transfers of ₦50 or less.
+export const WEMA_MIN_TRANSFER_AMOUNT = 50;
 
 // Flat transfer fees in naira. Placeholder values mirrored from the review
 // screens — replace with a backend-provided fee if the API starts returning one.
@@ -44,6 +48,10 @@ export const QUERY_KEYS = {
   STATEMENT_JOB: 'statement-job',
   ACCOUNT_SUMMARY: 'account-summary',
   ACCOUNT_LIMITS: 'account-limits',
+  KYC_STATUS: 'kyc-status',
+  REGISTRATION_STATUS: 'registration-status',
+  WEMA_FACE_STATUS: 'wema-face-status',
+  TRANSFER_STATUS: 'transfer-status',
   VAS_CATEGORIES: 'vas-categories',
   VAS_BILLERS: 'vas-billers',
   VAS_PRODUCTS: 'vas-products',

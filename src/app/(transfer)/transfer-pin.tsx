@@ -6,7 +6,9 @@ import { useQueryClient } from '@tanstack/react-query';
 import { PinKeypadScreen } from '@/components/ui/pin-keypad-screen';
 import { refreshAfterMoneyMovement } from '@/utils/money-movement-refresh';
 import { useBiometricAuth } from '@/hooks/use-biometric-auth';
+import { useIsWemaWallet } from '@/hooks/use-is-wema-wallet';
 import { useNetworkStatus } from '@/hooks/use-network-status';
+import { ApiError } from '@/services/api';
 import { walletService } from '@/services/wallet.service';
 import { useTransferStore } from '@/stores/transfer.store';
 import { getErrorMessage } from '@/utils/error';
@@ -15,6 +17,7 @@ export default function TransferPinScreen() {
   const store = useTransferStore();
   const queryClient = useQueryClient();
   const { isOffline } = useNetworkStatus();
+  const isWema = useIsWemaWallet();
   const {
     isBiometricReady,
     biometryType,
@@ -70,6 +73,17 @@ export default function TransferPinScreen() {
       // replace, not push — keeps a screen holding a live PIN out of the back stack.
       router.replace('/(transfer)/transfer-success');
     } catch (err: unknown) {
+      // No HTTP response means we can't tell whether ALAT took the transfer,
+      // and every send is a fresh debit. Point at the history, not a retry.
+      if (isWema && err instanceof ApiError && err.status === undefined) {
+        toast.warning("We couldn't confirm this transfer", {
+          description: 'Check your transactions before trying again.',
+        });
+        refreshAfterMoneyMovement(queryClient);
+        store.reset();
+        router.replace('/Dashboard');
+        return;
+      }
       toast.error('Transfer failed', { description: getErrorMessage(err) });
       // Clear so the user can retry; a full tray has no way to accept input.
       setPin('');

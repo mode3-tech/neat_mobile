@@ -6,13 +6,18 @@ import { getDeviceInfo, isRunningOnRealDevice } from './device.service';
 
 import type { ApiEnvelope } from '@/types/api.types';
 import type {
+  V2BvnFaceValidationPayload,
+  V2BvnFaceValidationResponse,
   V2BvnValidationPayload,
   V2OtpRequestResponse,
   V2RegisterPayload,
   V2RegisterResponse,
+  V2RegistrationStatusPayload,
   V2ResendOtpResponse,
   V2VerificationResponse,
   V2VerifyProviderOtpPayload,
+  V2WemaFaceStatusResponse,
+  V2WemaFaceUrlResponse,
 } from '@/types/sign-up-v2.types';
 
 /**
@@ -28,9 +33,13 @@ import type {
  *
  * The response envelope is identical to v1's, so `response.data.data` unwraps
  * the same way.
+ *
+ * Every call here passes PUBLIC: the backend wants no Authorization or
+ * X-Device-ID during signup. The device is bound through the register body.
  */
 
 const v2 = (path: string) => `${API_V2_ROOT}/auth${path}`;
+const PUBLIC = { skipSessionHeaders: true } as const;
 
 export const authV2Service = {
   requestPhoneOtp: async (phoneNumber: string): Promise<V2OtpRequestResponse> => {
@@ -38,6 +47,7 @@ export const authV2Service = {
       const response = await api.post<ApiEnvelope<V2OtpRequestResponse>>(
         v2('/otp/phone/request'),
         { phone_number: phoneNumber },
+        PUBLIC,
       );
       return response.data.data;
     } catch (error) {
@@ -55,6 +65,7 @@ export const authV2Service = {
       const response = await api.post<ApiEnvelope<V2VerificationResponse>>(
         v2('/otp/phone/verify'),
         { otp_id: otpId, code },
+        PUBLIC,
       );
       return response.data.data;
     } catch (error) {
@@ -67,6 +78,7 @@ export const authV2Service = {
       const response = await api.post<ApiEnvelope<V2OtpRequestResponse>>(
         v2('/otp/email/request'),
         { email },
+        PUBLIC,
       );
       return response.data.data;
     } catch (error) {
@@ -82,6 +94,7 @@ export const authV2Service = {
       const response = await api.post<ApiEnvelope<V2VerificationResponse>>(
         v2('/otp/email/verify'),
         { otp_id: otpId, code },
+        PUBLIC,
       );
       return response.data.data;
     } catch (error) {
@@ -90,13 +103,10 @@ export const authV2Service = {
   },
 
   /**
-   * `requires_otp` on this response is the ONE place the wallet provider
-   * surfaces to the client: false under Providus (nothing more to do), true
-   * under Optimus (a provider OTP step follows, keyed by
-   * provider_reference_id). The client never picks a provider itself.
-   *
-   * The `verification_id` it returns is deliberately not stored anywhere —
-   * v2's register takes the raw bvn instead.
+   * The provider shows through this response, never chosen by the client:
+   * Optimus sets `requires_otp` (a provider OTP step follows), Wema returns a
+   * `verification_id` with `requires_otp` false (a face check follows), and
+   * Providus returns neither.
    */
   validateBvn: async (
     payload: V2BvnValidationPayload,
@@ -105,6 +115,7 @@ export const authV2Service = {
       const response = await api.post<ApiEnvelope<V2VerificationResponse>>(
         v2('/validate/bvn'),
         payload,
+        PUBLIC,
       );
       return response.data.data;
     } catch (error) {
@@ -117,7 +128,7 @@ export const authV2Service = {
     payload: V2VerifyProviderOtpPayload,
   ): Promise<void> => {
     try {
-      await api.post<ApiEnvelope>(v2('/otp/verify'), payload);
+      await api.post<ApiEnvelope>(v2('/otp/verify'), payload, PUBLIC);
     } catch (error) {
       throwApiError(error, 'OTP verification failed');
     }
@@ -135,6 +146,7 @@ export const authV2Service = {
       const response = await api.post<ApiEnvelope<V2ResendOtpResponse>>(
         v2('/otp/resend'),
         { reference_id: referenceId },
+        PUBLIC,
       );
       return response.data.data;
     } catch (error) {
@@ -142,10 +154,51 @@ export const authV2Service = {
     }
   },
 
+  getWemaFaceUrl: async (bvn: string): Promise<string> => {
+    try {
+      const response = await api.post<ApiEnvelope<V2WemaFaceUrlResponse>>(
+        v2('/wema/face-url'),
+        { id_type: 'bvn', id: bvn },
+        PUBLIC,
+      );
+      return response.data.data.url;
+    } catch (error) {
+      throwApiError(error, 'Could not start the face check');
+    }
+  },
+
+  getWemaFaceStatus: async (bvn: string): Promise<V2WemaFaceStatusResponse> => {
+    try {
+      const response = await api.post<ApiEnvelope<V2WemaFaceStatusResponse>>(
+        v2('/wema/face-status'),
+        { id_type: 'bvn', id: bvn },
+        PUBLIC,
+      );
+      return response.data.data;
+    } catch (error) {
+      throwApiError(error, 'Could not check your face verification');
+    }
+  },
+
+  validateBvnWithFace: async (
+    payload: V2BvnFaceValidationPayload,
+  ): Promise<V2BvnFaceValidationResponse> => {
+    try {
+      const response = await api.post<ApiEnvelope<V2BvnFaceValidationResponse>>(
+        v2('/validate/bvn-with-face'),
+        payload,
+        PUBLIC,
+      );
+      return response.data.data;
+    } catch (error) {
+      throwApiError(error, 'Face verification failed');
+    }
+  },
+
   /**
-   * Synchronous, unlike v1: this returns the session tokens directly. There is
-   * no job to poll and no claim step, so there is no v2 equivalent of
-   * registration-processing.tsx.
+   * Resolves on both 200 (`completed`, tokens stored here) and 202 (`pending`,
+   * the caller polls getRegistrationStatus). Wema can take a while to open the
+   * account, so `pending` is a normal outcome, not an error.
    */
   register: async (
     payload: Omit<V2RegisterPayload, 'device'>,
@@ -157,16 +210,44 @@ export const authV2Service = {
       const response = await api.post<ApiEnvelope<V2RegisterResponse>>(
         v2('/register'),
         { ...payload, device },
+        PUBLIC,
       );
 
       const data = response.data.data;
-      await storeTokens({
-        access_token: data.access_token,
-        refresh_token: data.refresh_token,
-      });
+      await storeTokensIfCompleted(data);
       return data;
     } catch (error) {
       throwApiError(error, 'Registration failed');
     }
   },
+
+  /**
+   * 404 means the id or claim token is unknown or expired, and 409 means the
+   * registration was already claimed, so the user should sign in.
+   */
+  getRegistrationStatus: async (
+    payload: V2RegistrationStatusPayload,
+  ): Promise<V2RegisterResponse> => {
+    try {
+      const response = await api.post<ApiEnvelope<V2RegisterResponse>>(
+        v2('/register/status'),
+        payload,
+        PUBLIC,
+      );
+      const data = response.data.data;
+      await storeTokensIfCompleted(data);
+      return data;
+    } catch (error) {
+      throwApiError(error, 'Could not check your registration');
+    }
+  },
 };
+
+async function storeTokensIfCompleted(data: V2RegisterResponse): Promise<void> {
+  if (data.status === 'completed' && data.access_token && data.refresh_token) {
+    await storeTokens({
+      access_token: data.access_token,
+      refresh_token: data.refresh_token,
+    });
+  }
+}
