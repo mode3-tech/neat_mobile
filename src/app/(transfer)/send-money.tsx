@@ -12,7 +12,9 @@ import {
   KeyboardAvoidingView,
   KeyboardAwareScrollView,
   KeyboardProvider,
+  KeyboardStickyView,
 } from 'react-native-keyboard-controller';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { HeaderScreen } from '@/components/ui/header-screen';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { router, useLocalSearchParams } from 'expo-router';
@@ -94,6 +96,8 @@ export default function SendMoneyScreen() {
   const { data: accountSummary } = useAccountSummary();
   const { data: limits } = useAccountLimits();
   const { isOffline } = useNetworkStatus();
+  const insets = useSafeAreaInsets();
+  const [footerHeight, setFooterHeight] = useState(0);
 
   // Wema wallets reach other NEAT (Wema) customers through Wema's own code.
   const isWema = isWemaWallet(accountSummary);
@@ -413,7 +417,13 @@ export default function SendMoneyScreen() {
 
   return (
     <HeaderScreen padded={false}>
-      <View className="flex-1 px-6">
+      <KeyboardAwareScrollView
+        className="flex-1"
+        contentContainerClassName="px-6"
+        showsVerticalScrollIndicator={false}
+        keyboardShouldPersistTaps="handled"
+        bottomOffset={footerHeight + 20}
+      >
         {/* Back button */}
         <View className="flex-row items-center gap-2 mt-4 mb-8">
           <BackButton className="" />
@@ -464,176 +474,175 @@ export default function SendMoneyScreen() {
           ))}
         </View>
 
-        <KeyboardAwareScrollView
-          className="flex-1"
-          showsVerticalScrollIndicator={false}
-          keyboardShouldPersistTaps="handled"
-        >
-          {activeTab === 'other_bank' && (
-            <View className="mb-5">
-              <Text className="text-[13px] font-semibold text-[#374151] mb-2">
-                Bank
-              </Text>
-              <TouchableOpacity
-                className="bg-[#F5F5F5] rounded-xl px-4 py-[15px] border-[1.5px] border-transparent flex-row items-center justify-between"
-                onPress={() => {
-                  fetchBanks();
-                  setBankModalVisible(true);
-                }}
-                disabled={lockedRecipient}
-                activeOpacity={lockedRecipient ? 1 : 0.2}
-              >
-                <Text
-                  className={`text-[15px] ${
-                    selectedBank ? 'text-[#1A1A1A]' : 'text-[#9CA3AF]'
-                  }`}
-                >
-                  {selectedBank?.name ??
-                    (lockedRecipient ? '' : 'Select a bank')}
-                </Text>
-                {/* Chevron promises a picker; a lock explains its absence. */}
-                {lockedRecipient && !selectedBank && banksLoading ? (
-                  <ActivityIndicator size="small" color="#032252" />
-                ) : (
-                  <MaterialCommunityIcons
-                    name={lockedRecipient ? 'lock-outline' : 'chevron-down'}
-                    size={lockedRecipient ? 18 : 20}
-                    color="#9CA3AF"
-                  />
-                )}
-              </TouchableOpacity>
-            </View>
-          )}
-
-          {/* Account Number */}
+        {activeTab === 'other_bank' && (
           <View className="mb-5">
             <Text className="text-[13px] font-semibold text-[#374151] mb-2">
-              Account Number
+              Bank
             </Text>
-            <View
-              className={`bg-[#F5F5F5] rounded-xl px-4 py-[15px] border-[1.5px] ${
-                validationError ? 'border-[#EF4444] bg-white' : 'border-transparent'
-              } flex-row items-center`}
+            <TouchableOpacity
+              className="bg-[#F5F5F5] rounded-xl px-4 py-[15px] border-[1.5px] border-transparent flex-row items-center justify-between"
+              onPress={() => {
+                fetchBanks();
+                setBankModalVisible(true);
+              }}
+              disabled={lockedRecipient}
+              activeOpacity={lockedRecipient ? 1 : 0.2}
             >
-              {/* Keep the text colour explicit: on Android an editable={false}
-                  input renders dimmed, which would read as broken rather than
-                  intentionally locked. The lock icon carries that meaning. */}
-              <TextInput
-                className="flex-1 text-[15px] text-[#1A1A1A] p-0"
-                value={accountNumber}
-                onChangeText={(t) =>
-                  setAccountNumber(t.replace(/\D/g, '').slice(0, ACCOUNT_NUMBER_LENGTH))
-                }
-                editable={!lockedRecipient}
-                placeholder="Enter account number"
-                placeholderTextColor="#9CA3AF"
-                keyboardType="number-pad"
-                maxLength={ACCOUNT_NUMBER_LENGTH}
-              />
-              {validating && <ActivityIndicator size="small" color="#032252" />}
-              {lockedRecipient && !validating && (
+              <Text
+                className={`text-[15px] ${
+                  selectedBank ? 'text-[#1A1A1A]' : 'text-[#9CA3AF]'
+                }`}
+              >
+                {selectedBank?.name ??
+                  (lockedRecipient ? '' : 'Select a bank')}
+              </Text>
+              {/* Chevron promises a picker; a lock explains its absence. */}
+              {lockedRecipient && !selectedBank && banksLoading ? (
+                <ActivityIndicator size="small" color="#032252" />
+              ) : (
                 <MaterialCommunityIcons
-                  name="lock-outline"
-                  size={16}
+                  name={lockedRecipient ? 'lock-outline' : 'chevron-down'}
+                  size={lockedRecipient ? 18 : 20}
                   color="#9CA3AF"
                 />
               )}
-            </View>
-            {validating ? (
-              <Text className="text-[13px] mt-1.5 font-medium text-[#6B7280]">
-                Verifying account…
-              </Text>
-            ) : displayName !== '' ? (
-              <Text className="text-[13px] mt-1.5 font-medium text-[#16A34A]">
-                {displayName}
-              </Text>
-            ) : null}
-            {validationError !== '' && (
-              <Text className="text-xs text-red-500 mt-1.5">
-                {validationError}
-              </Text>
-            )}
-            {lockedRecipient && validationError !== '' && (
-              <TouchableOpacity className="mt-2" onPress={handleClearPrefill}>
-                <Text className="text-[13px] font-medium text-[#032252]">
-                  Send to a different account
-                </Text>
-              </TouchableOpacity>
-            )}
-            {accountNumber === '' && (
-              <TouchableOpacity
-                className="flex-row items-center mt-3"
-                onPress={() => {
-                  fetchBanks();
-                  fetchBeneficiaries();
-                  setBeneficiaryModalVisible(true);
-                }}
-              >
-                <MaterialCommunityIcons
-                  name="account-circle-outline"
-                  size={20}
-                  color="#032252"
-                />
-                <Text className="text-[13px] font-medium text-[#032252] ml-1.5">
-                  Select from Beneficiary
-                </Text>
-              </TouchableOpacity>
-            )}
+            </TouchableOpacity>
           </View>
+        )}
 
-          {/* Amount */}
-          <View className="mb-5">
-            <Text className="text-[13px] font-semibold text-[#374151] mb-2">
-              Amount
-            </Text>
-            <View className="bg-[#F5F5F5] rounded-xl px-4 py-[15px] border-[1.5px] border-transparent flex-row items-center">
-              <Text className="text-[15px] text-[#9CA3AF] mr-1">₦</Text>
-              <TextInput
-                className="flex-1 text-[15px] text-[#1A1A1A] p-0"
-                value={formatAmountInput(amount)}
-                onChangeText={formatAmount}
-                placeholder="0"
-                placeholderTextColor="#9CA3AF"
-                keyboardType="number-pad"
+        {/* Account Number */}
+        <View className="mb-5">
+          <Text className="text-[13px] font-semibold text-[#374151] mb-2">
+            Account Number
+          </Text>
+          <View
+            className={`bg-[#F5F5F5] rounded-xl px-4 py-[15px] border-[1.5px] ${
+              validationError ? 'border-[#EF4444] bg-white' : 'border-transparent'
+            } flex-row items-center`}
+          >
+            {/* Keep the text colour explicit: on Android an editable={false}
+                input renders dimmed, which would read as broken rather than
+                intentionally locked. The lock icon carries that meaning. */}
+            <TextInput
+              className="flex-1 text-[15px] text-[#1A1A1A] p-0"
+              value={accountNumber}
+              onChangeText={(t) =>
+                setAccountNumber(t.replace(/\D/g, '').slice(0, ACCOUNT_NUMBER_LENGTH))
+              }
+              editable={!lockedRecipient}
+              placeholder="Enter account number"
+              placeholderTextColor="#9CA3AF"
+              keyboardType="number-pad"
+              maxLength={ACCOUNT_NUMBER_LENGTH}
+            />
+            {validating && <ActivityIndicator size="small" color="#032252" />}
+            {lockedRecipient && !validating && (
+              <MaterialCommunityIcons
+                name="lock-outline"
+                size={16}
+                color="#9CA3AF"
               />
-            </View>
-            {exceedsCap && outflowRemaining != null && (
-              <Text className="text-xs text-red-500 mt-1.5">
-                Exceeds your remaining {formatNairaShort(outflowRemaining)}{' '}
-                24-hour limit.
-              </Text>
-            )}
-            {exceedsBalance && (
-              <Text className="text-xs text-red-500 mt-1.5">
-                {INSUFFICIENT_FUNDS_MESSAGE}
-              </Text>
-            )}
-            {belowMinimum && (
-              <Text className="text-xs text-red-500 mt-1.5">
-                The minimum transfer is ₦{WEMA_MIN_TRANSFER_AMOUNT + 1}.
-              </Text>
             )}
           </View>
-
-          {/* Narration */}
-          <View className="mb-5">
-            <Text className="text-[13px] font-semibold text-[#374151] mb-2">
-              Narration
+          {validating ? (
+            <Text className="text-[13px] mt-1.5 font-medium text-[#6B7280]">
+              Verifying account…
             </Text>
-            <View className="bg-[#F5F5F5] rounded-xl px-4 py-[15px] border-[1.5px] border-transparent">
-              <TextInput
-                className="text-[15px] text-[#1A1A1A] p-0"
-                value={narration}
-                onChangeText={setNarration}
-                placeholder="Enter narration"
-                placeholderTextColor="#9CA3AF"
+          ) : displayName !== '' ? (
+            <Text className="text-[13px] mt-1.5 font-medium text-[#16A34A]">
+              {displayName}
+            </Text>
+          ) : null}
+          {validationError !== '' && (
+            <Text className="text-xs text-red-500 mt-1.5">
+              {validationError}
+            </Text>
+          )}
+          {lockedRecipient && validationError !== '' && (
+            <TouchableOpacity className="mt-2" onPress={handleClearPrefill}>
+              <Text className="text-[13px] font-medium text-[#032252]">
+                Send to a different account
+              </Text>
+            </TouchableOpacity>
+          )}
+          {accountNumber === '' && (
+            <TouchableOpacity
+              className="flex-row items-center mt-3"
+              onPress={() => {
+                fetchBanks();
+                fetchBeneficiaries();
+                setBeneficiaryModalVisible(true);
+              }}
+            >
+              <MaterialCommunityIcons
+                name="account-circle-outline"
+                size={20}
+                color="#032252"
               />
-            </View>
-          </View>
-        </KeyboardAwareScrollView>
+              <Text className="text-[13px] font-medium text-[#032252] ml-1.5">
+                Select from Beneficiary
+              </Text>
+            </TouchableOpacity>
+          )}
+        </View>
 
-        {/* Proceed button */}
-        <View className="pb-4">
+        {/* Amount */}
+        <View className="mb-5">
+          <Text className="text-[13px] font-semibold text-[#374151] mb-2">
+            Amount
+          </Text>
+          <View className="bg-[#F5F5F5] rounded-xl px-4 py-[15px] border-[1.5px] border-transparent flex-row items-center">
+            <Text className="text-[15px] text-[#9CA3AF] mr-1">₦</Text>
+            <TextInput
+              className="flex-1 text-[15px] text-[#1A1A1A] p-0"
+              value={formatAmountInput(amount)}
+              onChangeText={formatAmount}
+              placeholder="0"
+              placeholderTextColor="#9CA3AF"
+              keyboardType="number-pad"
+            />
+          </View>
+          {exceedsCap && outflowRemaining != null && (
+            <Text className="text-xs text-red-500 mt-1.5">
+              Exceeds your remaining {formatNairaShort(outflowRemaining)}{' '}
+              24-hour limit.
+            </Text>
+          )}
+          {exceedsBalance && (
+            <Text className="text-xs text-red-500 mt-1.5">
+              {INSUFFICIENT_FUNDS_MESSAGE}
+            </Text>
+          )}
+          {belowMinimum && (
+            <Text className="text-xs text-red-500 mt-1.5">
+              The minimum transfer is ₦{WEMA_MIN_TRANSFER_AMOUNT + 1}.
+            </Text>
+          )}
+        </View>
+
+        {/* Narration */}
+        <View className="mb-5">
+          <Text className="text-[13px] font-semibold text-[#374151] mb-2">
+            Narration
+          </Text>
+          <View className="bg-[#F5F5F5] rounded-xl px-4 py-[15px] border-[1.5px] border-transparent">
+            <TextInput
+              className="text-[15px] text-[#1A1A1A] p-0"
+              value={narration}
+              onChangeText={setNarration}
+              placeholder="Enter narration"
+              placeholderTextColor="#9CA3AF"
+            />
+          </View>
+        </View>
+      </KeyboardAwareScrollView>
+
+      {/* Keyboard height includes the bottom inset HeaderScreen already pads, so lift by the difference. */}
+      <KeyboardStickyView
+        offset={{ opened: insets.bottom }}
+        onLayout={(e) => setFooterHeight(e.nativeEvent.layout.height)}
+      >
+        <View className="px-6 pb-4 bg-white">
           <TouchableOpacity
             className={`rounded-full py-4 items-center ${
               canProceed ? 'bg-[#F9B700]' : 'bg-[#E5E7EB]'
@@ -651,7 +660,7 @@ export default function SendMoneyScreen() {
             </Text>
           </TouchableOpacity>
         </View>
-      </View>
+      </KeyboardStickyView>
 
       {/* Bank selection modal */}
       <Modal visible={bankModalVisible} animationType="slide" transparent>

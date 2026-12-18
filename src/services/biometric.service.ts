@@ -1,3 +1,4 @@
+import { Platform } from 'react-native';
 import * as SecureStore from 'expo-secure-store';
 import DeviceCrypto, { BiometryType } from 'react-native-device-crypto';
 
@@ -19,6 +20,17 @@ export async function getBiometricType(): Promise<BiometryType> {
   } catch {
     return BiometryType.NONE;
   }
+}
+
+// On Android the library reports hardware capability (FEATURE_FACE), not what the user enrolled,
+// so a fingerprint-only Samsung reads as FACE. Only iOS's type is trustworthy.
+export function getBiometricLabel(type: BiometryType): string {
+  if (Platform.OS !== 'ios') return 'biometrics';
+  return type === BiometryType.FACE ? 'Face ID' : 'fingerprint';
+}
+
+export function getBiometricIcon(type?: BiometryType): 'face-recognition' | 'fingerprint' {
+  return Platform.OS === 'ios' && type === BiometryType.FACE ? 'face-recognition' : 'fingerprint';
 }
 
 interface PromptOptions {

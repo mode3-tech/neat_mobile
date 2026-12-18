@@ -19,6 +19,7 @@ import { NavBar } from '@/components/ui/nav-bar';
 import { useBiometricSignIn } from '@/hooks/use-biometric-sign-in';
 import { useSignupFlowVersion } from '@/hooks/use-signup-flow-version';
 import { authService } from '@/services/auth.service';
+import { getBiometricIcon, getBiometricLabel } from '@/services/biometric.service';
 import { useAuthStore } from '@/stores/auth.store';
 import { getErrorMessage } from '@/utils/error';
 import { signupEntryRoute } from '@/utils/signup-entry';
@@ -217,7 +218,7 @@ export default function SignInScreen() {
                   <ActivityIndicator size="small" color={PRIMARY} />
                 ) : (
                   <MaterialCommunityIcons
-                    name={biometryType === 'FACE' ? 'face-recognition' : 'fingerprint'}
+                    name={getBiometricIcon(biometryType)}
                     size={24}
                     color={'#F9B700'}
                   />
@@ -225,7 +226,7 @@ export default function SignInScreen() {
                 <Text style={styles.biometricText}>
                   {biometricLoading
                     ? 'Signing in...'
-                    : `Signs in with ${biometryType === 'FACE' ? 'Face ID' : 'fingerprint'}`}
+                    : `Signs in with ${getBiometricLabel(biometryType)}`}
                 </Text>
               </TouchableOpacity>
             )}

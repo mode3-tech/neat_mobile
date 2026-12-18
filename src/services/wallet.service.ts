@@ -25,11 +25,22 @@ function withWemaPinned(banks: Bank[]): Bank[] {
   return [wema ?? { code: WEMA_BANK_CODE, name: WEMA_BANK_NAME }, ...rest];
 }
 
+// The /banks feed has returned the same code twice; the code is what routes a
+// transfer, so the first entry wins.
+function uniqueByCode(banks: Bank[]): Bank[] {
+  const seen = new Set<string>();
+  return banks.filter((b) => {
+    if (seen.has(b.code)) return false;
+    seen.add(b.code);
+    return true;
+  });
+}
+
 export const walletService = {
   getBanks: async (isWema = false): Promise<Bank[]> => {
     try {
       const response = await api.get<ApiEnvelope<Bank[]>>(walletPath('/banks', isWema));
-      const banks = response.data.data ?? [];
+      const banks = uniqueByCode(response.data.data ?? []);
       return isWema ? withWemaPinned(banks) : banks;
     } catch (error) {
       throwApiError(error, 'Failed to load banks');

@@ -1,5 +1,5 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
-import { router } from 'expo-router';
+import { useCallback, useRef, useState } from 'react';
+import { router, useFocusEffect } from 'expo-router';
 import {
   ActivityIndicator,
   Animated,
@@ -110,16 +110,18 @@ export default function WelcomeScreen(): React.JSX.Element {
     [textOpacity],
   );
 
-  useEffect(() => {
-    const timer = setInterval(() => {
-      const nextIndex = activeIndexRef.current + 1;
-      // Cap at clone index to prevent out-of-bounds
-      if (nextIndex <= SLIDES.length) {
-        goToSlide(nextIndex);
-      }
-    }, SLIDE_DURATION);
-    return () => clearInterval(timer);
-  }, [goToSlide]);
+  useFocusEffect(
+    useCallback(() => {
+      const timer = setInterval(() => {
+        const nextIndex = activeIndexRef.current + 1;
+        // Cap at clone index to prevent out-of-bounds
+        if (nextIndex <= SLIDES.length) {
+          goToSlide(nextIndex);
+        }
+      }, SLIDE_DURATION);
+      return () => clearInterval(timer);
+    }, [goToSlide]),
+  );
 
   // The backend decides which sign-up flow runs. Whichever version is picked
   // here holds for the whole run — a flag flip mid-flow does not move someone
@@ -161,7 +163,11 @@ export default function WelcomeScreen(): React.JSX.Element {
         style={styles.flatList}
       />
 
-      <Animated.View style={[styles.textContainer, { opacity: textOpacity }]}>
+      {/* collapsable={false}: Fabric flattens this view, and the opacity fade re-parents its children mid-navigation, crashing Android. */}
+      <Animated.View
+        collapsable={false}
+        style={[styles.textContainer, { opacity: textOpacity }]}
+      >
         <Text style={styles.title}>{SLIDES[activeIndex].title}</Text>
         <Text style={styles.description}>{SLIDES[activeIndex].description}</Text>
       </Animated.View>

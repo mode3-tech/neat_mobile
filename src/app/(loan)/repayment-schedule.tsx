@@ -16,6 +16,7 @@ import { useQuery } from '@tanstack/react-query';
 
 import { PIN_LENGTH, QUERY_KEYS } from '@/constants';
 import { useBiometricAuth } from '@/hooks/use-biometric-auth';
+import { getBiometricIcon } from '@/services/biometric.service';
 import { loanService } from '@/services/loan.service';
 import { formatAmountInput, formatDateLong, sanitizeAmountInput } from '@/utils/format';
 import { PrimaryRefreshControl } from '@/components/ui/refresh-control';
@@ -408,7 +409,7 @@ export default function RepaymentScheduleScreen() {
                     disabled={authenticating}
                   >
                     <MaterialCommunityIcons
-                      name={biometryType === 'FACE' ? 'face-recognition' : 'fingerprint'}
+                      name={getBiometricIcon(biometryType)}
                       size={28}
                       color="#032252"
                     />

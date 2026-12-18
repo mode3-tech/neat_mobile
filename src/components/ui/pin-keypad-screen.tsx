@@ -15,7 +15,7 @@ import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { PIN_LENGTH } from '@/constants';
 import { BackButton } from '@/components/ui/back-button';
 import { ForgotPinLink } from '@/components/ui/forgot-pin-link';
-import type { BiometryType } from '@/services/biometric.service';
+import { type BiometryType, getBiometricIcon } from '@/services/biometric.service';
 
 const NAVY = '#032252';
 const ACCENT = '#F9B700';
@@ -295,11 +295,7 @@ export function PinKeypadScreen({
                 >
                   {isBiometric ? (
                     <MaterialCommunityIcons
-                      name={
-                        biometryType === 'FACE'
-                          ? 'face-recognition'
-                          : 'fingerprint'
-                      }
+                      name={getBiometricIcon(biometryType)}
                       size={compact ? 26 : 30}
                       color={NAVY}
                     />

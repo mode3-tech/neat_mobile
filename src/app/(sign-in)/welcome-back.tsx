@@ -17,6 +17,7 @@ import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { NavBar } from '@/components/ui/nav-bar';
 import { useBiometricSignIn } from '@/hooks/use-biometric-sign-in';
 import { authService } from '@/services/auth.service';
+import { getBiometricIcon, getBiometricLabel } from '@/services/biometric.service';
 import { useAuthStore } from '@/stores/auth.store';
 import { getErrorMessage } from '@/utils/error';
 import { maskPhone } from '@/utils/mask';
@@ -250,7 +251,7 @@ export default function WelcomeBackScreen() {
                   <ActivityIndicator size="small" color={PRIMARY} />
                 ) : (
                   <MaterialCommunityIcons
-                    name={biometryType === 'FACE' ? 'face-recognition' : 'fingerprint'}
+                    name={getBiometricIcon(biometryType)}
                     size={24}
                     color={PRIMARY}
                   />
@@ -258,7 +259,7 @@ export default function WelcomeBackScreen() {
                 <Text className="text-sm font-medium text-[#B4BAC4]">
                   {biometricLoading
                     ? 'Signing in...'
-                    : `Use ${biometryType === 'FACE' ? 'Face ID' : 'fingerprint'}`}
+                    : `Use ${getBiometricLabel(biometryType)}`}
                 </Text>
               </View>
             </PressScale>
