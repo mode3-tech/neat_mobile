@@ -38,7 +38,7 @@ export default function TransferPinScreen() {
     }
   }, []);
 
-  const parsedAmount = parseInt(store.amount, 10) || 0;
+  const parsedAmount = Number(store.amount) || 0;
 
   const submitTransfer = async (transactionPin: string) => {
     if (inFlight.current) return;

@@ -82,7 +82,7 @@ export const formatAmountInput = (raw: string): string => {
  * iOS decimal-pads) to ".", and collapses extra dots so state always matches
  * what `formatAmountInput` renders.
  */
-export const sanitizeAmountInput = (text: string): string => {
+export const sanitizeAmountInput = (text: string, maxDecimals?: number): string => {
   const [whole, ...fractions] = text
     .split(GROUP_SEPARATOR)
     .join('')
@@ -90,7 +90,9 @@ export const sanitizeAmountInput = (text: string): string => {
     .join('.')
     .replace(/[^0-9.]/g, '')
     .split('.');
-  return fractions.length ? `${whole}.${fractions.join('')}` : whole;
+  if (!fractions.length) return whole;
+  const fraction = fractions.join('');
+  return `${whole}.${maxDecimals === undefined ? fraction : fraction.slice(0, maxDecimals)}`;
 };
 
 /**

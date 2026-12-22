@@ -35,7 +35,7 @@ import { useAccountSummary } from '@/hooks/use-account-summary';
 import { useNetworkStatus } from '@/hooks/use-network-status';
 import { ActivationCapBanner } from '@/components/ActivationCapBanner';
 import { getErrorMessage } from '@/utils/error';
-import { formatAmountInput, formatNairaShort } from '@/utils/format';
+import { formatAmountInput, formatNairaShort, sanitizeAmountInput } from '@/utils/format';
 import { isWemaWallet } from '@/utils/wallet-provider';
 import type { Bank, Beneficiary, TransferType } from '@/types/transfer.types';
 import { BackButton } from '@/components/ui/back-button';
@@ -145,12 +145,10 @@ export default function SendMoneyScreen() {
   const [beneficiaryModalVisible, setBeneficiaryModalVisible] = useState(false);
   const [beneficiarySearch, setBeneficiarySearch] = useState('');
 
-  // Amount & narration
-  // Whitelist digits rather than stripping them — stripping would turn a stray
-  // "5000.50" into "500050" and silently inflate the amount 100x. Anything that
-  // isn't already whole-naira digits falls back to blank.
+  // Whitelist rather than strip — stripping would turn "5000.50" into "500050"
+  // and silently inflate the amount 100x. Anything else falls back to blank.
   const [amount, setAmount] = useState(
-    /^\d+$/.test(prefillAmount) ? prefillAmount : '',
+    /^\d+(\.\d{1,2})?$/.test(prefillAmount) ? prefillAmount : '',
   );
   const [narration, setNarration] = useState(prefillNarration);
 
@@ -310,7 +308,7 @@ export default function SendMoneyScreen() {
 
   const getBankName = (bankCode: string) => resolveBank(bankCode, banks).name;
 
-  const parsedAmount = parseInt(amount, 10) || 0;
+  const parsedAmount = Number(amount) || 0;
 
   // Only show a name the bank has confirmed. Names carried in from elsewhere —
   // a "transfer again" row, a saved beneficiary — used to render before any
@@ -321,13 +319,14 @@ export default function SendMoneyScreen() {
   const displayName = accountName;
 
   // CBN 24h activation cap: block outflow above what's left in the window.
-  // Amount input is whole naira; the limit is kobo, so compare in kobo.
+  // Amount input is naira; the limit is kobo, so compare in kobo (rounded, so
+  // float error like 10.1 * 100 = 1009.9999 can't slip past the cap).
   // Fail-open — if the cap isn't active or limits didn't load, never block.
   const outflowRemaining = limits?.out_flow?.remaining;
   const exceedsCap =
     limits?.activation_cap?.active === true &&
     parsedAmount > 0 &&
-    parsedAmount * 100 > (outflowRemaining ?? Infinity);
+    Math.round(parsedAmount * 100) > (outflowRemaining ?? Infinity);
 
   // Block outflow above the available balance (amount + transfer fee; Wema
   // charges none). Balance is naira (not kobo), so compare directly. Fail-open
@@ -412,7 +411,7 @@ export default function SendMoneyScreen() {
   };
 
   const formatAmount = (text: string) => {
-    setAmount(text.replace(/\D/g, ''));
+    setAmount(sanitizeAmountInput(text, 2));
   };
 
   return (
@@ -599,7 +598,7 @@ export default function SendMoneyScreen() {
               onChangeText={formatAmount}
               placeholder="0"
               placeholderTextColor="#9CA3AF"
-              keyboardType="number-pad"
+              keyboardType="decimal-pad"
             />
           </View>
           {exceedsCap && outflowRemaining != null && (

@@ -212,8 +212,8 @@ export default function TransactionDetailsScreen() {
       params: {
         prefillAccountNumber: cp.account_number,
         prefillBankCode: cp.bank,
-        // Whole naira; the sign is presentational and rendered separately.
-        prefillAmount: String(Math.trunc(Math.abs(transaction.amount))),
+        // The sign is presentational and rendered separately.
+        prefillAmount: String(Math.round(Math.abs(transaction.amount) * 100) / 100),
         prefillNarration: transaction.narration ?? '',
       },
     });

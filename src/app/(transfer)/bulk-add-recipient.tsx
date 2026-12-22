@@ -24,7 +24,7 @@ import { useBulkTransferStore } from '@/stores/bulk-transfer.store';
 import type { Bank, BulkRecipient, TransferType } from '@/types/transfer.types';
 import { ConfirmModal } from '@/components/ui/ConfirmModal';
 import { BackButton } from '@/components/ui/back-button';
-import { formatAmountInput } from '@/utils/format';
+import { formatAmountInput, sanitizeAmountInput } from '@/utils/format';
 
 const TABS: { key: TransferType; label: string }[] = [
   { key: 'neatpay', label: 'NEAT Microcredit' },
@@ -152,7 +152,7 @@ export default function BulkAddRecipientScreen() {
     b.name.toLowerCase().includes(bankSearch.toLowerCase()),
   );
 
-  const parsedAmount = parseInt(amount, 10) || 0;
+  const parsedAmount = Number(amount) || 0;
 
   const totalPayment = useMemo(
     () => recipients.reduce((sum, r) => sum + r.amount, 0),
@@ -233,7 +233,7 @@ export default function BulkAddRecipientScreen() {
   };
 
   const formatAmount = (text: string) => {
-    setAmount(text.replace(/\D/g, ''));
+    setAmount(sanitizeAmountInput(text, 2));
   };
 
   return (
@@ -395,7 +395,7 @@ export default function BulkAddRecipientScreen() {
                 onChangeText={formatAmount}
                 placeholder="0"
                 placeholderTextColor="#9CA3AF"
-                keyboardType="number-pad"
+                keyboardType="decimal-pad"
               />
             </View>
           </View>

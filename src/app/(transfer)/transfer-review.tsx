@@ -59,7 +59,7 @@ export default function TransferReviewScreen() {
     }
   }, []);
 
-  const parsedAmount = parseInt(store.amount, 10) || 0;
+  const parsedAmount = Number(store.amount) || 0;
 
   const handleCancel = () => {
     store.reset();
